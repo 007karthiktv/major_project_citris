@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Register — Reframe</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header>
+    <h1>Reframe</h1>
+    <nav>
+      <a href="/login">Log In</a>
+      <a href="/register" class="active">Register</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="auth-card">
+      <h2>Create your account</h2>
+      <p class="meta">Your sessions, voice narrations, and storyboards stay private to your account.</p>
+      {% if error %}
+      <div class="alert-error" role="alert">{{ error }}</div>
+      {% endif %}
+      <form method="post" action="/register" id="register-form">
+        <div class="form-field">
+          <label for="name">Full Name</label>
+          <input id="name" name="name" type="text" value="{{ (form or {}).get('name', '') }}" placeholder="Your name" required autocomplete="name">
+        </div>
+        <div class="form-field">
+          <label for="username">Username</label>
+          <input id="username" name="username" type="text" value="{{ (form or {}).get('username', '') }}" placeholder="e.g. alex_m" required minlength="3" maxlength="32" pattern="[A-Za-z0-9_.-]{3,32}" autocomplete="username">
+          <span class="field-hint">3–32 characters: letters, numbers, _, ., or -</span>
+        </div>
+        <div class="form-field">
+          <label for="email">Email</label>
+          <input id="email" name="email" type="email" value="{{ (form or {}).get('email', '') }}" placeholder="you@example.com" required autocomplete="email">
+        </div>
+        <div class="form-field">
+          <label for="password">Password</label>
+          <input id="password" name="password" type="password" placeholder="At least 8 characters" required minlength="8" autocomplete="new-password">
+          <span class="field-hint">Minimum 8 characters</span>
+        </div>
+        <div class="row">
+          <button type="submit">Create Account</button>
+          <a href="/login" class="meta">Already have an account? Log In</a>
+        </div>
+      </form>
+    </section>
+  </main>
+</body>
+</html>

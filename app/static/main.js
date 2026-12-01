@@ -36,6 +36,10 @@ async function transcribeAndFill(blob, filename) {
   formData.append("audio", blob, filename);
   try {
     const res = await fetch("/transcribe", { method: "POST", body: formData });
+    if (res.status === 401) {
+      window.location.href = "/login";
+      return;
+    }
     const data = await res.json();
     if (data.error) {
       micStatus.textContent = data.error;
@@ -123,6 +127,10 @@ form.addEventListener("submit", async (e) => {
 
   try {
     const res = await fetch("/process", { method: "POST", body: formData });
+    if (res.status === 401) {
+      window.location.href = "/login";
+      return;
+    }
     const data = await res.json();
     loadingSection.classList.add("hidden");
 
@@ -160,6 +168,11 @@ function pollImage(statusUrl) {
   const loadingText = document.getElementById("image-loading");
   const interval = setInterval(async () => {
     const res = await fetch(statusUrl);
+    if (res.status === 401) {
+      clearInterval(interval);
+      window.location.href = "/login";
+      return;
+    }
     const data = await res.json();
     if (data.status === "done") {
       clearInterval(interval);

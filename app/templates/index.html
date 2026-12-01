@@ -2,16 +2,65 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<title>Reframe — Personalized Narrative & Voice</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Reframe — Personal Dashboard</title>
 <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
   <header>
     <h1>Reframe</h1>
-    <nav><a href="/">Home</a><a href="/journey">My Journey</a></nav>
+    <nav>
+      <a href="/" class="active">Dashboard</a>
+      <a href="/journey">My Journey</a>
+      <span class="nav-user">{{ user.name }} (@{{ user.username }})</span>
+      <form method="post" action="/logout" class="logout-form">
+        <button type="submit" class="logout-btn">Log Out</button>
+      </form>
+    </nav>
   </header>
 
   <main>
+    <section id="dashboard-section">
+      <div class="dashboard-header">
+        <div>
+          <h2>Welcome, {{ user.name }}</h2>
+          <p class="meta">Signed in as @{{ user.username }} · {{ user.email }}</p>
+        </div>
+        <a href="/journey" class="meta">View full history →</a>
+      </div>
+
+      <div class="dashboard-stats">
+        <div class="stat-card">
+          <span class="stat-label">Your Sessions</span>
+          <span class="stat-value">{{ stats.total_sessions }}</span>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label">Top Emotion</span>
+          <span class="stat-value">{{ (stats.top_emotion or 'None yet')|title }}</span>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label">Recurring Patterns</span>
+          <span class="stat-value">{{ recurring|length }}</span>
+        </div>
+      </div>
+
+      {% if recent_sessions %}
+      <div>
+        <p class="meta">Recent reframes</p>
+        <ul class="recent-list">
+          {% for s in recent_sessions %}
+          <li>
+            <span>{{ s.input_text[:70] }}{% if s.input_text|length > 70 %}…{% endif %}</span>
+            <span class="recent-emotion">{{ s.core_emotion|title }}</span>
+          </li>
+          {% endfor %}
+        </ul>
+      </div>
+      {% else %}
+      <p class="meta">No saved sessions yet — share what's on your mind below to start.</p>
+      {% endif %}
+    </section>
+
     <section id="input-section">
       <h2>What's on your mind?</h2>
       <form id="worry-form">

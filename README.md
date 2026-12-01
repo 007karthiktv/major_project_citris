@@ -55,7 +55,14 @@ huggingface-cli login
 python -m app.main
 ```
 
-Then open http://127.0.0.1:5000 in a browser.
+Then open http://127.0.0.1:5000 in a browser. You will be prompted to **Register** (name, username, email, password) or **Log In** before accessing your personal dashboard, Reframe AI session tools, and private history (`/journey`).
+
+## Multi-User Authentication & Data Isolation
+
+- **Accounts & Sessions**: Registration (`/register`), login (`/login`), and logout (`/logout`) use Werkzeug password hashing and signed Flask `HttpOnly` session cookies.
+- **Per-User Storage**: Every Reframe session, recurring-theme insight, response cache entry, audio narration, and storyboard image is scoped to the authenticated user's ID. Unauthorized users and other accounts cannot access `/journey`, `/process`, `/image_status/<id>`, or `/media/<filename>` for another user's records.
+- **Secret Key Configuration**: Set `FLASK_SECRET_KEY` in your environment (or `.env`) for production deployments; locally, a random key is auto-generated and stored under `instance/.flask_secret`.
+- **Safe Migration**: Existing `sessions` records in `reframe.db` are preserved automatically via non-destructive migration (`ALTER TABLE sessions ADD COLUMN user_id`).
 
 ## What downloads on first run (approximate sizes)
 
@@ -114,6 +121,7 @@ image) so real demo latency is known in advance.
 
 ```
 app/
+  auth/               Flask authentication blueprint (/register, /login, /logout)
   asr/                speech-to-text (faster-whisper)
   nlp/                 distortion detection rules + spaCy
   emotion/             GoEmotions ONNX classifier + core-emotion mapping

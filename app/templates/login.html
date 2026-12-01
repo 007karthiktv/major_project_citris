@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Log In — Reframe</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header>
+    <h1>Reframe</h1>
+    <nav>
+      <a href="/login" class="active">Log In</a>
+      <a href="/register">Register</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="auth-card">
+      <h2>Welcome back</h2>
+      <p class="meta">Sign in to access your private Reframe dashboard and history.</p>
+      {% if error %}
+      <div class="alert-error" role="alert">{{ error }}</div>
+      {% endif %}
+      <form method="post" action="/login" novalidate>
+        {% if next_url %}
+        <input type="hidden" name="next" value="{{ next_url }}">
+        {% endif %}
+        <div class="form-field">
+          <label for="username">Username</label>
+          <input id="username" name="username" type="text" value="{{ username or '' }}" placeholder="Enter your username" required autocomplete="username">
+        </div>
+        <div class="form-field">
+          <label for="password">Password</label>
+          <input id="password" name="password" type="password" placeholder="Enter your password" required autocomplete="current-password">
+        </div>
+        <div class="row">
+          <button type="submit">Log In</button>
+          <a href="/register" class="meta">Need an account? Register</a>
+        </div>
+      </form>
+    </section>
+  </main>
+</body>
+</html>

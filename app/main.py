@@ -28,7 +28,7 @@ import sys
 import threading
 import uuid
 
-from flask import Flask, request, jsonify, render_template, send_from_directory
+from flask import Flask, abort, g, request, jsonify, render_template, send_from_directory
 
 from app.safety.safety_gate import screen_for_crisis, get_helpline_message
 from app.nlp.distortions import detect_distortions
@@ -39,6 +39,7 @@ from app.narrative_gen.generator import NarrativeGenerator
 from app.narrative_gen.affirmations import build_affirmation
 from app.db.schema import init_db
 from app.db import repository
+from app.auth import configure_auth, login_required
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MEDIA_DIR = os.path.join(BASE_DIR, "data", "sessions")
@@ -46,6 +47,7 @@ os.makedirs(MEDIA_DIR, exist_ok=True)
 
 app = Flask(__name__, template_folder="templates", static_folder="static")
 init_db()
+configure_auth(app)
 
 # Emotion classifier + spaCy (via distortions module) stay resident.
 _emotion_classifier = EmotionClassifier()
@@ -55,23 +57,40 @@ _image_status = {}  # session_id(str) -> {"status": "pending"|"done"|"error", "p
 
 
 @app.route("/")
+@login_required
 def index():
-    return render_template("index.html")
+    user_id = g.current_user["id"]
+    stats = repository.get_user_dashboard_stats(user_id)
+    recent_sessions = repository.list_sessions(limit=5, user_id=user_id)
+    recurring = repository.find_recurring_themes(user_id=user_id)
+    return render_template(
+        "index.html",
+        user=g.current_user,
+        stats=stats,
+        recent_sessions=recent_sessions,
+        recurring=recurring,
+    )
 
 
 @app.route("/journey")
+@login_required
 def journey():
-    sessions = repository.list_sessions()
-    recurring = repository.find_recurring_themes()
-    return render_template("journey.html", sessions=sessions, recurring=recurring)
+    user_id = g.current_user["id"]
+    sessions = repository.list_sessions(user_id=user_id)
+    recurring = repository.find_recurring_themes(user_id=user_id)
+    return render_template("journey.html", user=g.current_user, sessions=sessions, recurring=recurring)
 
 
 @app.route("/media/<path:filename>")
+@login_required
 def media(filename):
+    if not repository.session_owns_media(filename, g.current_user["id"]):
+        abort(404)
     return send_from_directory(MEDIA_DIR, filename)
 
 
 @app.route("/transcribe", methods=["POST"])
+@login_required
 def transcribe():
     """
     Speech-to-text only, no pipeline run. Called right after the browser
@@ -89,7 +108,9 @@ def transcribe():
 
 
 @app.route("/process", methods=["POST"])
+@login_required
 def process():
+    user_id = g.current_user["id"]
     text = request.form.get("text", "").strip()
     audio_file = request.files.get("audio")
 
@@ -107,7 +128,7 @@ def process():
         })
 
     # 2. Cache check (Phase 2): identical repeated input skips full pipeline.
-    cached = _check_cache(text)
+    cached = _check_cache(user_id, text)
     if cached:
         return jsonify(cached)
 
@@ -121,7 +142,7 @@ def process():
     case_frame = CaseFrame(raw_text=text, distortions=distortions,
                             emotion_scores=emotion_scores, core_emotion=core_emotion)
     case_frame.build_summary()
-    case_frame.recurring_theme_note = repository.build_recurring_theme_note()
+    case_frame.recurring_theme_note = repository.build_recurring_theme_note(user_id=user_id)
 
     # 6. Principle selection.
     techniques = select_techniques(case_frame)
@@ -142,7 +163,7 @@ def process():
     )
 
     # 8. Save to DB now (audio/image paths filled in below/async).
-    session_id = repository.save_session(case_frame, narrative)
+    session_id = repository.save_session(case_frame, narrative, user_id=user_id)
 
     # 9. TTS synchronously (fast enough not to block the response). Narrates
     # a short first-person affirmation, not the narrative text itself --
@@ -150,12 +171,14 @@ def process():
     # verbatim would just be redundant.
     affirmation = build_affirmation(case_frame.core_emotion, primary_technique["name"])
     audio_path = _run_tts(session_id, affirmation)
+    if audio_path:
+        repository.update_audio_path(session_id, audio_path)
 
     # 10. Image generation in background thread; frontend polls /image_status.
     # Builds an N-panel comic storyboard (N = len(stages), 3-8) rather than
     # one plain illustration or a fixed panel count (see
     # app/image_gen/storyboard.py).
-    _image_status[str(session_id)] = {"status": "pending", "path": None}
+    _image_status[str(session_id)] = {"status": "pending", "path": None, "user_id": user_id}
     panel_prompts = _build_stage_image_prompts(case_frame.raw_text, stages, case_frame.core_emotion)
     threading.Thread(
         target=_generate_image_background,
@@ -175,13 +198,24 @@ def process():
         "audio_url": f"/media/{os.path.basename(audio_path)}" if audio_path else None,
         "image_status_url": f"/image_status/{session_id}",
     }
-    _simple_cache[text.strip().lower()] = response
+    _simple_cache[(user_id, text.strip().lower())] = response
     return jsonify(response)
 
 
 @app.route("/image_status/<int:session_id>")
+@login_required
 def image_status(session_id):
-    status = _image_status.get(str(session_id), {"status": "unknown", "path": None})
+    sess = repository.get_session(session_id, user_id=g.current_user["id"])
+    if sess is None:
+        return jsonify({"error": "Session not found."}), 404
+    status = _image_status.get(str(session_id))
+    if status is None:
+        if sess.get("image_path"):
+            return jsonify({
+                "status": "done",
+                "image_url": f"/media/{os.path.basename(sess['image_path'])}",
+            })
+        return jsonify({"status": "unknown"})
     resp = {"status": status["status"]}
     if status["status"] == "done" and status["path"]:
         resp["image_url"] = f"/media/{os.path.basename(status['path'])}"
@@ -190,11 +224,11 @@ def image_status(session_id):
 
 # ---- helpers ----
 
-_simple_cache = {}  # exact text -> response dict (Phase 2 requirement)
+_simple_cache = {}  # (user_id, exact text) -> response dict (Phase 2 requirement)
 
 
-def _check_cache(text: str):
-    return _simple_cache.get(text.strip().lower())
+def _check_cache(user_id: int, text: str):
+    return _simple_cache.get((user_id, text.strip().lower()))
 
 
 def _transcribe_audio(audio_file) -> str:

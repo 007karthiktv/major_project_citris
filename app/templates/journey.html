@@ -2,13 +2,21 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>My Journey — Reframe</title>
 <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
   <header>
     <h1>Reframe</h1>
-    <nav><a href="/">Home</a><a href="/journey">My Journey</a></nav>
+    <nav>
+      <a href="/">Dashboard</a>
+      <a href="/journey" class="active">My Journey</a>
+      <span class="nav-user">{{ user.name }} (@{{ user.username }})</span>
+      <form method="post" action="/logout" class="logout-form">
+        <button type="submit" class="logout-btn">Log Out</button>
+      </form>
+    </nav>
   </header>
 
   <main>
@@ -24,7 +32,7 @@
     {% endif %}
 
     <section>
-      <h2>Past sessions</h2>
+      <h2>{{ user.name }}'s past sessions</h2>
       {% for s in sessions %}
       <details class="session-card">
         <summary>{{ s.created_at }} — {{ s.core_emotion }} — {{ s.input_text[:60] }}</summary>
